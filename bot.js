@@ -68,20 +68,6 @@ Reason: ${reason}`
   );
 }
 
-// Ban user
-async function banUser(member,reason){
-  if(!member.bannable) return;
-
-  await member.ban({reason});
-
-  sendLog(
-    member.guild,
-`🔨 BANNED
-User: ${member.user.tag}
-Reason: ${reason}`
-  );
-}
-
 // Message Protection
 client.on("messageCreate", async message => {
 
@@ -95,39 +81,29 @@ client.on("messageCreate", async message => {
 
   // LINK RULE
   if(text.includes("http://") || text.includes("https://") || text.includes("www.")){
-
     await message.delete().catch(()=>{});
 
-    message.channel.send(`🚫 ${message.author}, links are not allowed here. Your message was removed.`)
+    message.channel.send(`🚫 ${message.author}, links are not allowed.`)
       .then(msg => setTimeout(() => msg.delete().catch(()=>{}), 5000));
 
-    sendLog(
-      message.guild,
-`🔗 Link Deleted
-User: ${message.author.tag}`
-    );
-
+    sendLog(message.guild, `🔗 Link Deleted | ${message.author.tag}`);
     return;
   }
 
-  // Bad word rule
+  // BAD WORD
   if(badWords.some(word => text.includes(word))){
-
     const bad = badWords.find(word => text.includes(word));
 
     await message.delete().catch(()=>{});
 
-    sendLog(
-      message.guild,
-`⚠️ Bad Word Deleted
-User: ${message.author.username}
-Message: ${bad}`
-    );
+    message.channel.send(`⚠️ ${message.author}, watch your language.`)
+      .then(msg => setTimeout(() => msg.delete().catch(()=>{}), 5000));
 
+    sendLog(message.guild, `⚠️ Bad Word | ${message.author.tag} | ${bad}`);
     return;
   }
 
-  // SPAM PROTECTION
+  // SPAM
   const id = member.id;
 
   if(!messageTracker.has(id)) messageTracker.set(id,[]);
@@ -144,35 +120,41 @@ Message: ${bad}`
 
   messageTracker.set(id,filtered);
 
-  // FAST MESSAGE SPAM
+  // FAST SPAM
   if(filtered.length >= 3){
-
     for(const m of filtered){
       m.msg.delete().catch(()=>{});
     }
 
     messageTracker.delete(id);
 
-    return timeoutUser(member,"Fast Message Spam");
+    message.channel.send(`⚠️ ${message.author}, stop spamming.`)
+      .then(msg => setTimeout(() => msg.delete().catch(()=>{}), 5000));
+
+    sendLog(message.guild, `⚠️ Spam | ${message.author.tag}`);
+    return;
   }
 
-  // DUPLICATE MESSAGE SPAM
+  // DUPLICATE SPAM
   const same = filtered.filter(m => m.content === message.content);
 
   if(same.length >= 4){
-
     for(const m of same){
       m.msg.delete().catch(()=>{});
     }
 
     messageTracker.delete(id);
 
-    return timeoutUser(member,"Duplicate Message Spam");
+    message.channel.send(`⚠️ ${message.author}, duplicate messages not allowed.`)
+      .then(msg => setTimeout(() => msg.delete().catch(()=>{}), 5000));
+
+    sendLog(message.guild, `⚠️ Duplicate Spam | ${message.author.tag}`);
+    return;
   }
 
 });
 
-// Anti Bot Add
+// Anti Bot Add (TIMEOUT instead of ban)
 client.on("guildMemberAdd", async member => {
 
   if(!member.user.bot) return;
@@ -183,14 +165,13 @@ client.on("guildMemberAdd", async member => {
   });
 
   const entry = logs.entries.first();
-
   if(!entry) return;
 
   const executor = await member.guild.members.fetch(entry.executor.id);
 
   if(isProtected(executor)) return;
 
-  await executor.ban({reason:"Unauthorized Bot Addition"});
+  await timeoutUser(executor,"Unauthorized Bot Addition");
 
   if(member.kickable){
     await member.kick("Unauthorized Bot");
@@ -199,13 +180,13 @@ client.on("guildMemberAdd", async member => {
   sendLog(
     member.guild,
 `🚨 BOT ADD VIOLATION
-Banned: ${executor.user.tag}
+Timed Out: ${executor.user.tag}
 Removed Bot: ${member.user.tag}`
   );
 
 });
 
-// Channel spam protection
+// Channel spam protection (TIMEOUT instead of ban)
 async function handleChannel(channel,type){
 
   const logs = await channel.guild.fetchAuditLogs({
@@ -216,7 +197,6 @@ async function handleChannel(channel,type){
   });
 
   const entry = logs.entries.first();
-
   if(!entry) return;
 
   const executor = await channel.guild.members.fetch(entry.executor.id);
@@ -237,12 +217,12 @@ async function handleChannel(channel,type){
 
   if(filtered.length > 3){
 
-    await executor.ban({reason:"Channel Spam / Abuse"});
+    await timeoutUser(executor,"Channel Spam / Abuse");
 
     sendLog(
       channel.guild,
 `📁 CHANNEL ABUSE
-User: ${executor.user.tag} banned`
+User: ${executor.user.tag} timed out`
     );
 
     channelTracker.delete(executor.id);
